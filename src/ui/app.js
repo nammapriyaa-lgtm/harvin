@@ -237,6 +237,16 @@ $('#pw-save').onclick = async () => {
   $('#pwbar').hidden = true; pendingOffer = null;
   toast(r.ok ? 'Password saved securely' : 'Could not save password');
 };
+let unlockOffer = null;
+H.on('main:pw-unlock-offer', o => {
+  if (o.tabId !== state.active) return;
+  unlockOffer = o;
+  $('#unlockbar-text').innerHTML = `You have a saved login for <b>${esc(o.host)}</b>. Unlock your password vault to fill it automatically.`;
+  $('#unlockbar').hidden = false;
+});
+$('#unlock-no').onclick = () => { unlockOffer = null; $('#unlockbar').hidden = true; };
+$('#unlock-go').onclick = async () => { $('#unlockbar').hidden = true; if (await unlockModal()) toast('Vault unlocked — login filled'); unlockOffer = null; };
+H.on('main:tabs', s => { if (unlockOffer && (s.active !== unlockOffer.tabId)) { unlockOffer = null; $('#unlockbar').hidden = true; } });
 async function fillPassword() {
   let r = await H.invoke('ui:pw-fill');
   if (r.status === 'locked') { if (!await unlockModal()) return; r = await H.invoke('ui:pw-fill'); }
@@ -497,6 +507,7 @@ const PANELS = {
       <h3>Appearance</h3><div class="list">${toggle('showBookmarksBar', 'Show bookmarks bar', 'Ctrl+Shift+B')}</div>
       <h3>Passwords</h3><div class="list">
         ${toggle('offerToSavePasswords', 'Offer to save passwords', 'Ask after you sign in (you can always decline)')}
+        ${toggle('autofillPasswords', 'Auto-fill saved logins', 'Fill username and password automatically when a login page opens (not in Private or Secure Banking tabs)')}
         <div class="setting"><div class="main" style="flex:1"><b>Auto-lock vault</b><span>Lock after this many minutes of inactivity (0 = only on exit)</span></div><input class="field" type="number" min="0" max="240" style="width:90px" id="s-lock" value="${settings.autoLockMinutes}"></div>
       </div>
       <h3>Keyboard shortcuts</h3><div class="list"><div class="setting"><div class="main mono" style="font-size:12px;line-height:1.9">

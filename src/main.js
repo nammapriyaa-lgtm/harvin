@@ -48,6 +48,7 @@ const DEFAULTS = {
   strictSecureDns: true,
   clearOnExit: false,
   offerToSavePasswords: true,
+  autofillPasswords: true,
   autoLockMinutes: 10,
   showBookmarksBar: true,
   warnDangerousDownloads: true,
@@ -317,7 +318,7 @@ function wireTab(t) {
   wc.on('page-favicon-updated', (e, favs) => { t.favicon = favs[0] || ''; pushTabs(); });
   wc.on('did-start-loading', () => { pushTabs(); });
   wc.on('did-stop-loading', () => { pushTabs(); });
-  wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { t.blocked = 0; t.favicon = ''; t.pwCount = null; } });
+  wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { t.blocked = 0; t.favicon = ''; t.pwCount = null; t.unlockOffered = false; } });
   wc.on('did-navigate', () => { addHistory(t); onSiteChange(t); pushTabs(); refreshPwAvailability(t); });
   wc.on('did-navigate-in-page', (e, url, isMain) => { if (isMain) { addHistory(t); pushTabs(); } });
   wc.on('audio-state-changed', () => pushTabs());
@@ -728,6 +729,30 @@ ipcMain.on('tab:pw-captured', (e, data) => {
   sendUI('main:pw-offer', { id, origin, username, tabId: t.id, update: vaultUnlocked() && !!entriesFor(origin).find(x => x.username === username) });
 });
 
+function autofillAllTabs() {
+  if (!store.settings.autofillPasswords || !vaultUnlocked()) return;
+  for (const t of tabs.values()) {
+    if (t.incognito || t.banking) continue;
+    const o = originOk(t.view.webContents.getURL()); if (!o) continue;
+    const list = entriesFor(o); if (!list.length) continue;
+    const best = [...list].sort((a, b) => (b.lastUsed || b.updated || 0) - (a.lastUsed || a.updated || 0))[0];
+    t.view.webContents.send('tab:pw-fill', { username: best.username, password: best.password, auto: true });
+  }
+}
+ipcMain.on('tab:login-form', (e) => {
+  const t = tabFromSender(e.sender);
+  if (!t || t.incognito || t.banking || !store.settings.autofillPasswords || !vaultExists()) return;
+  const origin = originOk(e.sender.getURL()); if (!origin) return;
+  if (!vaultUnlocked()) {
+    if (!t.unlockOffered) { t.unlockOffered = true; sendUI('main:pw-unlock-offer', { tabId: t.id, host: new URL(origin).host }); }
+    return;
+  }
+  const list = entriesFor(origin); if (!list.length) return;
+  touchVault();
+  const best = [...list].sort((a, b) => (b.lastUsed || b.updated || 0) - (a.lastUsed || a.updated || 0))[0];
+  e.sender.send('tab:pw-fill', { username: best.username, password: best.password, auto: true });
+});
+
 ipcMain.handle('tab:internal', async (e, cmd, arg) => {
   const url = e.sender.getURL();
   if (!/^harvin:\/\/(newtab|error|warning|bank)\//.test(url)) throw new Error('denied');
@@ -831,7 +856,7 @@ H('ui:never-save-remove', (o) => { store.neverSave = store.neverSave.filter(x =>
 // vault
 H('ui:vault-status', () => ({ exists: vaultExists(), unlocked: vaultUnlocked(), dpapi: safeStorage.isEncryptionAvailable() }));
 H('ui:vault-create', async (pw) => { await createVault(String(pw || '')); refreshPwAvailability(); return true; });
-H('ui:vault-unlock', async (pw) => { await unlockVault(String(pw || '')); return true; });
+H('ui:vault-unlock', async (pw) => { await unlockVault(String(pw || '')); autofillAllTabs(); return true; });
 H('ui:vault-lock', () => { lockVault(); return true; });
 H('ui:vault-list', () => { if (!vaultUnlocked()) throw new Error('locked'); touchVault(); return vault.entries.map(e => ({ id: e.id, origin: e.origin, username: e.username, created: e.created, updated: e.updated })); });
 H('ui:vault-reveal', (id) => { if (!vaultUnlocked()) throw new Error('locked'); touchVault(); return vault.entries.find(e => e.id === id)?.password ?? null; });
@@ -887,9 +912,10 @@ H('ui:pw-fill', (entryId) => {
   if (!list.length) return { status: 'none' };
   const e = entryId ? list.find(x => x.id === entryId) : (list.length === 1 ? list[0] : null);
   if (!e) {
-    Menu.buildFromTemplate(list.map(x => ({ label: x.username || '(no username)', click: () => { t.view.webContents.send('tab:pw-fill', { username: x.username, password: x.password }); t.view.webContents.focus(); } }))).popup({ window: win });
+    Menu.buildFromTemplate(list.map(x => ({ label: x.username || '(no username)', click: () => { x.lastUsed = Date.now(); t.view.webContents.send('tab:pw-fill', { username: x.username, password: x.password }); t.view.webContents.focus(); } }))).popup({ window: win });
     return { status: 'choose' };
   }
+  e.lastUsed = Date.now();
   t.view.webContents.send('tab:pw-fill', { username: e.username, password: e.password });
   t.view.webContents.focus();
   return { status: 'filled' };

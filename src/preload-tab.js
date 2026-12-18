@@ -43,21 +43,55 @@ window.addEventListener('click', e => {
 window.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') capture(); }, true);
 window.addEventListener('beforeunload', capture, true);
 
-function setVal(el, v) {
+function setVal(el, v, focus) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  el.focus(); setter.call(el, v);
+  if (focus) el.focus();
+  setter.call(el, v);
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
-ipcRenderer.on('tab:pw-fill', (e, { username, password }) => {
-  const pws = [...document.querySelectorAll('input[type=password]')].filter(visible);
-  const pw = pws[0];
+const USERISH = /user|email|e-mail|login|logon|account|customer|cust|corp|member|mobile|phone|signin|uid|userid|loginid/i;
+function isUserField(el) {
+  if (!visible(el) || !/^(text|email|tel|)$/i.test(el.type)) return false;
+  if (/username|email/i.test(el.autocomplete || '') || el.type === 'email') return true;
+  return USERISH.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label') || ''].join(' '));
+}
+function findFields() {
+  const pw = [...document.querySelectorAll('input[type=password]')].find(p => visible(p) && !/new-password/i.test(p.autocomplete || ''));
   const scope = (pw && pw.form) || document;
-  const cands = [...scope.querySelectorAll('input')].filter(el => visible(el) && /^(text|email|tel|)$/i.test(el.type));
-  let user = scope.querySelector('input[autocomplete=username]');
-  if (!visible(user)) user = null;
-  if (!user && pw) { const all = [...scope.querySelectorAll('input')]; const i = all.indexOf(pw); for (let j = i - 1; j >= 0; j--) if (cands.includes(all[j])) { user = all[j]; break; } }
-  if (!user) user = cands[0];
-  if (user && username) setVal(user, username);
-  if (pw) setVal(pw, password);
+  let user = null;
+  if (pw) {
+    const all = [...scope.querySelectorAll('input')]; const i = all.indexOf(pw);
+    for (let j = i - 1; j >= 0; j--) if (visible(all[j]) && /^(text|email|tel|)$/i.test(all[j].type)) { user = all[j]; break; }
+  }
+  if (!user) user = [...scope.querySelectorAll('input')].find(isUserField) || null;
+  return { pw, user };
+}
+ipcRenderer.on('tab:pw-fill', (e, { username, password, auto }) => {
+  const { pw, user } = findFields();
+  // Automatic fill never overwrites what the user already typed
+  if (user && username && (!auto || !user.value)) setVal(user, username, !auto && !pw);
+  if (pw && (!auto || !pw.value)) setVal(pw, password, !auto);
+  if (pw || user) lastSent = (username || '') + '\u0000' + password; // don't re-offer to save the same login
 });
+
+// Ask Harvin for saved logins whenever a login form appears (including multi-step and late-loading forms)
+const seen = new WeakSet();
+let askTimer = null;
+function scanForLogin() {
+  clearTimeout(askTimer);
+  askTimer = setTimeout(() => {
+    const { pw, user } = findFields();
+    const fresh = [pw, user].filter(f => f && !seen.has(f) && !f.value);
+    if (!fresh.length) return;
+    fresh.forEach(f => seen.add(f));
+    ipcRenderer.send('tab:login-form', { hasPassword: !!pw });
+  }, 250);
+}
+if (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  window.addEventListener('DOMContentLoaded', () => {
+    scanForLogin();
+    new MutationObserver(scanForLogin).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden'] });
+  });
+  window.addEventListener('load', scanForLogin);
+}
