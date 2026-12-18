@@ -718,7 +718,10 @@ ipcMain.on('tab:pw-captured', (e, data) => {
   if (!data || typeof data.password !== 'string' || !data.password || data.password.length > 1024) return;
   const origin = originOk(e.sender.getURL());
   if (!origin || store.neverSave.includes(origin)) return;
-  const username = String(data.username || '').slice(0, 256);
+  let username = String(data.username || '').trim().slice(0, 256);
+  // Two-step logins: use the username typed on the previous screen of the same site
+  const lu = t.lastTypedUser;
+  if (!username && lu && Date.now() - lu.time < 15 * 60000 && siteOf(new URL(origin).hostname) === lu.site) username = lu.username;
   if (vaultUnlocked()) {
     const ex = entriesFor(origin).find(x => x.username === username);
     if (ex && ex.password === data.password) return;
@@ -726,7 +729,12 @@ ipcMain.on('tab:pw-captured', (e, data) => {
   const id = uid();
   pendingPw.set(id, { origin, username, password: data.password, tabId: t.id });
   setTimeout(() => pendingPw.delete(id), 5 * 60000);
-  sendUI('main:pw-offer', { id, origin, username, tabId: t.id, update: vaultUnlocked() && !!entriesFor(origin).find(x => x.username === username) });
+  sendUI('main:pw-offer', { id, origin, username, tabId: t.id, known: vaultUnlocked() ? entriesFor(origin).map(x => x.username) : null });
+});
+ipcMain.on('tab:user-typed', (e, u) => {
+  const t = tabFromSender(e.sender); if (!t || t.incognito || t.banking) return;
+  const url = safeURL(e.sender.getURL()); if (!url || typeof u !== 'string') return;
+  t.lastTypedUser = { username: u.trim().slice(0, 256), site: siteOf(url.hostname), time: Date.now() };
 });
 
 function autofillAllTabs() {
@@ -739,7 +747,7 @@ function autofillAllTabs() {
     t.view.webContents.send('tab:pw-fill', { username: best.username, password: best.password, auto: true });
   }
 }
-ipcMain.on('tab:login-form', (e) => {
+ipcMain.on('tab:login-form', (e, info) => {
   const t = tabFromSender(e.sender);
   if (!t || t.incognito || t.banking || !store.settings.autofillPasswords || !vaultExists()) return;
   const origin = originOk(e.sender.getURL()); if (!origin) return;
@@ -749,7 +757,12 @@ ipcMain.on('tab:login-form', (e) => {
   }
   const list = entriesFor(origin); if (!list.length) return;
   touchVault();
-  const best = [...list].sort((a, b) => (b.lastUsed || b.updated || 0) - (a.lastUsed || a.updated || 0))[0];
+  // Prefer the account whose username is already on the page or was typed on the previous step
+  const typed = (info && typeof info.username === 'string' && info.username) ||
+    (t.lastTypedUser && Date.now() - t.lastTypedUser.time < 15 * 60000 && t.lastTypedUser.site === siteOf(new URL(origin).hostname) ? t.lastTypedUser.username : '');
+  let best = typed ? list.find(x => x.username.toLowerCase() === typed.toLowerCase()) : null;
+  if (typed && !best) return; // a username we don't know: don't fill someone else's password
+  if (!best) best = [...list].sort((a, b) => (b.lastUsed || b.updated || 0) - (a.lastUsed || a.updated || 0))[0];
   e.sender.send('tab:pw-fill', { username: best.username, password: best.password, auto: true });
 });
 
@@ -861,6 +874,15 @@ H('ui:vault-lock', () => { lockVault(); return true; });
 H('ui:vault-list', () => { if (!vaultUnlocked()) throw new Error('locked'); touchVault(); return vault.entries.map(e => ({ id: e.id, origin: e.origin, username: e.username, created: e.created, updated: e.updated })); });
 H('ui:vault-reveal', (id) => { if (!vaultUnlocked()) throw new Error('locked'); touchVault(); return vault.entries.find(e => e.id === id)?.password ?? null; });
 H('ui:vault-copy', (id, field) => { if (!vaultUnlocked()) throw new Error('locked'); touchVault(); const e = vault.entries.find(x => x.id === id); if (!e) return false; const val = field === 'username' ? e.username : e.password; clipboard.writeText(val); if (field !== 'username') setTimeout(() => { if (clipboard.readText() === val) clipboard.clear(); }, 30000); return true; });
+H('ui:vault-update', (id, patch) => {
+  if (!vaultUnlocked()) throw new Error('locked');
+  const e = vault.entries.find(x => x.id === id); if (!e) throw new Error('Login not found.');
+  const nu = String(patch?.username ?? e.username).trim().slice(0, 256);
+  if (nu !== e.username && entriesFor(e.origin).some(x => x.id !== id && x.username === nu)) throw new Error('Another saved login for this site already uses that username.');
+  if (patch?.password === '') throw new Error('Password cannot be empty.');
+  e.username = nu; if (patch?.password) e.password = String(patch.password); e.updated = Date.now();
+  writeVault(); touchVault(); refreshPwAvailability(); return true;
+});
 H('ui:vault-delete', (id) => { if (!vaultUnlocked()) throw new Error('locked'); vault.entries = vault.entries.filter(e => e.id !== id); writeVault(); refreshPwAvailability(); return true; });
 H('ui:vault-add', (x) => {
   if (!vaultUnlocked()) throw new Error('locked');
@@ -887,8 +909,9 @@ H('ui:vault-generate', (len) => {
   for (let i = 0; s.length < n; i++) { const v = b[i % b.length]; if (v < 256 - (256 % cs.length)) s += cs[v % cs.length]; if (i > n * 8) break; }
   return s;
 });
-H('ui:pw-offer-respond', (id, action) => {
+H('ui:pw-offer-respond', (id, action, editedUser) => {
   const p = pendingPw.get(id); if (!p) return { ok: false };
+  if (typeof editedUser === 'string') p.username = editedUser.trim().slice(0, 256);
   if (action === 'never') { if (!store.neverSave.includes(p.origin)) store.neverSave.push(p.origin); saveStore(); pendingPw.delete(id); return { ok: true }; }
   if (action === 'dismiss') { pendingPw.delete(id); return { ok: true }; }
   if (action === 'save') {

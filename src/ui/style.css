@@ -164,3 +164,6 @@ body.banking #navbar { background: linear-gradient(90deg, rgba(47,191,113,.10), 
 #bankbar.good { background: rgba(47,191,113,.10); }
 #updbar.good { background: rgba(79,140,255,.12); }
 .infobar .btn { margin-left: 6px; }
+#pwbar-user { flex: 0 0 230px; width: 230px !important; padding: 5px 9px; }
+#pwbar-text, #pwbar-mode { white-space: nowrap; }
+#pwbar-mode { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }

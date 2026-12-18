@@ -25,10 +25,21 @@ function findLogin(root) {
   return { username: user ? user.value : '', password: pw.value };
 }
 let lastSent = '';
+let lastUser = '';
+function userFieldValue() {
+  const f = [...document.querySelectorAll('input')].find(el => visible(el) && el.value && /^(text|email|tel|)$/i.test(el.type) &&
+    (/username|email/i.test(el.autocomplete || '') || el.type === 'email' || /user|email|login|logon|account|customer|cust|corp|member|mobile|phone|signin|uid/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label') || ''].join(' '))));
+  return f ? f.value.trim() : '';
+}
 function capture() {
   try {
     const r = findLogin(document);
-    if (!r) return;
+    if (!r) {
+      // Step 1 of a two-step login (username now, password on the next screen): remember the username
+      const u = userFieldValue();
+      if (u && u !== lastUser) { lastUser = u; ipcRenderer.send('tab:user-typed', u); }
+      return;
+    }
     const sig = r.username + '\u0000' + r.password;
     if (sig === lastSent) return;
     lastSent = sig;
@@ -85,7 +96,7 @@ function scanForLogin() {
     const fresh = [pw, user].filter(f => f && !seen.has(f) && !f.value);
     if (!fresh.length) return;
     fresh.forEach(f => seen.add(f));
-    ipcRenderer.send('tab:login-form', { hasPassword: !!pw });
+    ipcRenderer.send('tab:login-form', { hasPassword: !!pw, username: user && user.value ? user.value.trim() : '' });
   }, 250);
 }
 if (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {

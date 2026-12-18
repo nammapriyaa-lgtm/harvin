@@ -220,19 +220,30 @@ H.on('main:download', d => { dls.set(d.id, d); if (d.state === 'progressing' && 
 // ---------- password offer bar ----------
 H.on('main:pw-offer', o => {
   pendingOffer = o;
-  $('#pwbar-text').innerHTML = `${o.update ? 'Update' : 'Save'} password${o.username ? ` for <b>${esc(o.username)}</b>` : ''} on <b>${esc(new URL(o.origin).host)}</b>? <span style="color:var(--muted)">(optional — encrypted with your master password)</span>`;
-  $('#pw-save').textContent = o.update ? 'Update' : 'Save';
+  $('#pwbar-text').innerHTML = `Save login for <b>${esc(new URL(o.origin).host)}</b>?`;
+  const u = $('#pwbar-user'); u.value = o.username || '';
+  const mode = () => {
+    const name = u.value.trim();
+    const exists = o.known && o.known.includes(name);
+    $('#pw-save').textContent = exists ? 'Update password' : 'Save';
+    $('#pwbar-mode').textContent = exists ? `replaces the saved password for “${name || 'no username'}”`
+      : (o.known && o.known.length ? `added as a new account (${o.known.length} already saved)` : 'encrypted with your master password');
+  };
+  u.oninput = mode; mode();
   $('#pwbar').hidden = false;
+  if (!o.username) setTimeout(() => u.focus(), 50);
 });
 $('#pw-dismiss').onclick = async () => { if (pendingOffer) await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'dismiss'); pendingOffer = null; $('#pwbar').hidden = true; };
 $('#pw-never').onclick = async () => { if (pendingOffer) await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'never'); pendingOffer = null; $('#pwbar').hidden = true; toast('Harvin will never offer to save passwords for this site'); };
 $('#pw-save').onclick = async () => {
   if (!pendingOffer) return;
-  let r = await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'save');
+  const user = $('#pwbar-user').value;
+  if (!user.trim() && !confirm('Save this login without a username?')) return;
+  let r = await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'save', user);
   if (!r.ok && r.needVault) {
     const ok = r.needVault === 'create' ? await createVaultModal() : await unlockModal();
     if (!ok) return;
-    r = await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'save');
+    r = await H.invoke('ui:pw-offer-respond', pendingOffer.id, 'save', user);
   }
   $('#pwbar').hidden = true; pendingOffer = null;
   toast(r.ok ? 'Password saved securely' : 'Could not save password');
@@ -425,7 +436,7 @@ const PANELS = {
       for (const i of f) {
         const n = el(`<div class="item"><i class="dot"></i><div class="main"><div class="t">${esc(hostOf(i.origin))}</div><div class="u">${esc(i.username || '(no username)')}</div></div>
           <span class="mono pw">••••••••••</span>
-          <button class="btn sm" data-a="show">Show</button><button class="btn sm" data-a="cu">Copy user</button><button class="btn sm" data-a="cp">Copy password</button><button class="btn sm danger" data-a="del">Delete</button></div>`);
+          <button class="btn sm" data-a="show">Show</button><button class="btn sm" data-a="edit">Edit</button><button class="btn sm" data-a="cu">Copy user</button><button class="btn sm" data-a="cp">Copy password</button><button class="btn sm danger" data-a="del">Delete</button></div>`);
         n.querySelector('[data-a=show]').onclick = async (e) => {
           const pw = n.querySelector('.pw');
           if (e.target.textContent === 'Show') { pw.textContent = await H.invoke('ui:vault-reveal', i.id); e.target.textContent = 'Hide'; setTimeout(() => { pw.textContent = '••••••••••'; e.target.textContent = 'Show'; }, 15000); }
@@ -434,6 +445,12 @@ const PANELS = {
         n.querySelector('[data-a=cu]').onclick = async () => { await H.invoke('ui:vault-copy', i.id, 'username'); toast('Username copied'); };
         n.querySelector('[data-a=cp]').onclick = async () => { await H.invoke('ui:vault-copy', i.id, 'password'); toast('Password copied — clipboard clears in 30 s'); };
         n.querySelector('[data-a=del]').onclick = async () => { await H.invoke('ui:vault-delete', i.id); showPanel('passwords'); };
+        n.querySelector('[data-a=edit]').onclick = async () => {
+          const cur = await H.invoke('ui:vault-reveal', i.id);
+          const ok = await modal({ title: 'Edit login — ' + hostOf(i.origin), okText: 'Save', fields: [{ name: 'u', value: i.username, placeholder: 'Username' }, { name: 'p', type: 'password', value: cur, placeholder: 'Password' }],
+            onSubmit: v => H.invoke('ui:vault-update', i.id, { username: v.u, password: v.p }) });
+          if (ok) { toast('Login updated'); showPanel('passwords'); }
+        };
         list.appendChild(n);
       }
       const nv = $('#p-never'); nv.innerHTML = never.length ? '' : '<div class="empty">None</div>';
