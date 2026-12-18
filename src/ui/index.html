@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https: http:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Harvin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="chrome">
+  <div id="tabstrip">
+    <div id="tabs" role="tablist"></div>
+    <button id="btn-newtab" class="icon-btn" title="New tab (Ctrl+T)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <div id="navbar">
+    <button id="btn-back" class="icon-btn" title="Back (Alt+Left)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button id="btn-fwd" class="icon-btn" title="Forward (Alt+Right)"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    <button id="btn-reload" class="icon-btn" title="Reload (Ctrl+R)"><svg class="i-reload" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><svg class="i-stop" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button id="btn-home" class="icon-btn" title="Home (Alt+Home)"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/></svg></button>
+    <div id="omnibox">
+      <span id="sec" title="Connection security"></span>
+      <span id="verified" hidden></span>
+      <input id="addr" spellcheck="false" autocomplete="off" placeholder="Search or type a web address">
+      <span id="zoom-ind" hidden></span>
+      <button id="btn-key" class="mini-btn" hidden title="Fill saved password"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3m-4 4l3 3m-5-1l2 2"/></svg></button>
+      <span id="shield" title="Trackers blocked on this page"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><b id="shield-n">0</b></span>
+      <button id="btn-star" class="mini-btn" title="Bookmark this page (Ctrl+D)"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/></svg></button>
+    </div>
+    <button id="btn-bank" class="icon-btn" title="New Secure Banking tab (Ctrl+Shift+K)"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8m4.7-8v8m4.6-8v8M19 10v8M3 20h18"/></svg></button>
+    <button id="btn-pw" class="icon-btn" title="Password manager"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button id="btn-dl" class="icon-btn" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg><i id="dl-dot" hidden></i></button>
+    <button id="btn-menu" class="icon-btn" title="Menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button>
+  </div>
+  <div id="bankbar" class="infobar" hidden><span id="bankbar-text"></span><span class="spacer"></span><span id="bankbar-btns"></span></div>
+  <div id="updbar" class="infobar" hidden><span id="updbar-text"></span><span class="spacer"></span><span id="updbar-btns"></span></div>
+  <div id="pwbar" class="infobar" hidden>
+    <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3m-4 4l3 3m-5-1l2 2"/></svg>
+    <span id="pwbar-text"></span>
+    <span class="spacer"></span>
+    <button id="pw-save" class="btn primary">Save</button>
+    <button id="pw-never" class="btn">Never for this site</button>
+    <button id="pw-dismiss" class="btn ghost">Not now</button>
+  </div>
+  <div id="findbar" class="infobar" hidden>
+    <input id="find-input" placeholder="Find in page" spellcheck="false">
+    <span id="find-count"></span>
+    <button id="find-prev" class="icon-btn sm" title="Previous (Shift+Enter)"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button id="find-next" class="icon-btn sm" title="Next (Enter)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button id="find-close" class="icon-btn sm" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="bmbar"></div>
+</div>
+
+<div id="suggest" hidden></div>
+
+<div id="overlay" hidden>
+  <div id="snapshot"></div>
+  <div id="panel">
+    <nav id="side">
+      <div class="brand"><img src="logo.png" alt=""><span>Harvin</span></div>
+      <button data-panel="bookmarks">Bookmarks</button>
+      <button data-panel="history">History</button>
+      <button data-panel="downloads">Downloads</button>
+      <button data-panel="passwords">Passwords</button>
+      <button data-panel="privacy">Privacy &amp; security</button>
+      <button data-panel="settings">Settings</button>
+      <button data-panel="about">About</button>
+      <span class="spacer"></span>
+      <button id="panel-close" class="ghost">Back to browsing <kbd>Esc</kbd></button>
+    </nav>
+    <main id="content"></main>
+  </div>
+</div>
+
+<div id="modal" hidden>
+  <form id="modal-box" autocomplete="off">
+    <h2 id="modal-title"></h2>
+    <p id="modal-text"></p>
+    <div id="modal-fields"></div>
+    <p id="modal-err" class="err"></p>
+    <div class="row end">
+      <button type="button" id="modal-cancel" class="btn">Cancel</button>
+      <button type="submit" id="modal-ok" class="btn primary">OK</button>
+    </div>
+  </form>
+</div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

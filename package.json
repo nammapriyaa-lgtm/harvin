@@ -1,0 +1,62 @@
+{
+  "name": "harvin-build",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Build project for Harvin Browser",
+  "scripts": {
+    "start": "electron src",
+    "build:win": "node ci/prepare.js && electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "electron": "45.8.2",
+    "electron-builder": "^26.0.0",
+    "resedit": "^3.1.1"
+  },
+  "build": {
+    "appId": "com.harvin.browser",
+    "productName": "Harvin",
+    "copyright": "Harvin",
+    "directories": {
+      "app": "src",
+      "output": "release",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "files": [
+      "**/*",
+      "!assets/icon.ico",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "src/assets/icon.ico",
+      "artifactName": "Harvin-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Harvin-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Harvin",
+      "artifactName": "Harvin-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false,
+      "loadBrowserProcessSpecificV8Snapshot": false
+    }
+  }
+}

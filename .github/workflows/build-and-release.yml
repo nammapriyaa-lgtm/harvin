@@ -1,0 +1,102 @@
+# Rebuilds Harvin on the newest Electron (= newest Chromium security fixes) and publishes
+# an auto-updating Windows installer. Every installed copy of Harvin updates itself from these releases.
+name: Build and release Harvin
+
+on:
+  workflow_dispatch:            # "Run workflow" button
+  schedule:
+    - cron: '30 3 * * 3'        # every Wednesday 09:00 IST (Chrome ships security fixes on Tuesdays)
+  push:
+    branches: [ main ]
+    paths: [ 'src/**', 'package.json', '.github/workflows/**', 'ci/**' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: harvin-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Find newest Electron / Chromium
+        shell: bash
+        run: |
+          LATEST=$(npm view electron version)
+          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
+          LAST=$(gh release view --json body -q .body 2>/dev/null | grep -oE 'Electron [0-9]+\.[0-9]+\.[0-9]+' | head -1 | cut -d' ' -f2 || true)
+          echo "Newest Electron: $LATEST   Last released: ${LAST:-none}"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$LATEST" = "$LAST" ]; then
+            echo "Already up to date - nothing to release."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install
+        if: env.SKIP != '1'
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund electron@$LATEST
+          (cd src && npm install --omit=dev --no-audit --no-fund)
+
+      - name: Stamp version
+        if: env.SKIP != '1'
+        shell: bash
+        env:
+          HARVIN_VERSION: 2.${{ github.run_number }}.0
+        run: node ci/prepare.js
+
+      - name: Build installer (unpacked first, for the smoke test)
+        if: env.SKIP != '1'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win dir --x64 --publish never -c.electronVersion=$LATEST
+
+      - name: Smoke test - Harvin must start on the new engine
+        if: env.SKIP != '1'
+        shell: pwsh
+        run: |
+          $env:HARVIN_SMOKE_TEST = '1'
+          $p = Start-Process -FilePath "release\win-unpacked\Harvin.exe" -ArgumentList "--user-data-dir=$env:RUNNER_TEMP\harvin-smoke" -PassThru
+          $f = Join-Path $env:TEMP 'harvin-smoke.txt'
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $f); $i++) { Start-Sleep -Seconds 1 }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not (Test-Path $f)) { Write-Error 'Harvin did not start - release cancelled.'; exit 1 }
+          $r = Get-Content $f; Write-Host "Smoke test: $r"
+          if ($r -notlike 'ok*') { Write-Error 'Harvin failed to render a tab - release cancelled.'; exit 1 }
+
+      - name: Build and publish installer
+        if: env.SKIP != '1'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: >
+          npx electron-builder --win nsis --x64 --publish always
+          -c.electronVersion=$LATEST
+          -c.publish.provider=github
+          -c.publish.owner=${{ github.repository_owner }}
+          -c.publish.repo=${{ github.event.repository.name }}
+          -c.publish.releaseType=release
+
+      - name: Release notes + portable zip
+        if: env.SKIP != '1'
+        shell: pwsh
+        run: |
+          $v = "2.${{ github.run_number }}.0"
+          $chrome = (Get-Content src\build-info.json | ConvertFrom-Json).electron
+          Compress-Archive -Path release\win-unpacked\* -DestinationPath "release\Harvin-$v-portable-x64.zip"
+          gh release upload "v$v" "release\Harvin-$v-portable-x64.zip" --clobber
+          gh release edit "v$v" --notes "Harvin $v - security update. Built on Electron $env:LATEST (latest stable Chromium security fixes). Installed copies of Harvin update automatically; the portable zip does not."
