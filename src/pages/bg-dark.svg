@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1022"/><stop offset=".6" stop-color="#141a36"/><stop offset="1" stop-color="#1d1840"/></linearGradient>
+    <radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#8fa8ff" stop-opacity=".35"/><stop offset="1" stop-color="#8fa8ff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="1450" cy="300" r="260" fill="url(#moon)"/>
+  <path d="M0 760 C 260 690, 470 700, 720 740 S 1220 800, 1460 730 S 1800 680, 1920 700 V1080 H0Z" fill="#1f2752" opacity=".8"/>
+  <path d="M0 850 C 300 790, 560 820, 820 860 S 1300 900, 1560 840 S 1840 800, 1920 815 V1080 H0Z" fill="#262c63" opacity=".75"/>
+  <path d="M0 950 C 320 900, 640 930, 960 960 S 1500 990, 1920 930 V1080 H0Z" fill="#30307a" opacity=".6"/>
+</svg>

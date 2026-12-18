@@ -10,9 +10,4 @@ document.getElementById('f').addEventListener('submit', e => { e.preventDefault(
     const s = document.createElement('span'); s.textContent = b.title;
     a.append(ic, s); g.appendChild(a);
   }
-  const st = await api.call('stats'); const bd = document.getElementById('badges');
-  [['HTTPS-Only', st.https], ['Trackers blocked', st.trackers], ['3rd-party cookies blocked', st.cookies], ['Encrypted DNS', true], ['Sandboxed', true]].forEach(([t, on]) => {
-    const s = document.createElement('span'); s.className = 'b' + (on ? '' : ' off'); s.textContent = (on ? '✔ ' : '✖ ') + t; bd.appendChild(s);
-  });
 })();
-document.getElementById('bank').onclick = () => api.call('open-banking-home').catch(()=>{});
