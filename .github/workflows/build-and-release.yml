@@ -23,9 +23,9 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -76,6 +76,13 @@ jobs:
           if (-not (Test-Path $f)) { Write-Error 'Harvin did not start - release cancelled.'; exit 1 }
           $r = Get-Content $f; Write-Host "Smoke test: $r"
           if ($r -notlike 'ok*') { Write-Error 'Harvin failed to render a tab - release cancelled.'; exit 1 }
+
+      - name: Create release tag
+        if: env.SKIP != '1'
+        shell: bash
+        run: |
+          V="2.${{ github.run_number }}.0"
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "Harvin $V" --notes "Building Harvin $V on Electron $LATEST..."
 
       - name: Build and publish installer
         if: env.SKIP != '1'
